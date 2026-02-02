@@ -19,6 +19,15 @@ _BASIS_FILES = {
     "STO-3G": _DATA_DIR / "sto-3g.json",
     "sto-3g": _DATA_DIR / "sto-3g.json",
     "sto3g":  _DATA_DIR / "sto-3g.json",
+    "STO-6G": _DATA_DIR / "sto-6g.json",
+    "sto-6g": _DATA_DIR / "sto-6g.json",
+    "sto6g":  _DATA_DIR / "sto-6g.json",
+    "6-21G":  _DATA_DIR / "6-21g.json",
+    "6-21g":  _DATA_DIR / "6-21g.json",
+    "621g":   _DATA_DIR / "6-21g.json",
+    "3-21G":  _DATA_DIR / "3-21g.json",
+    "3-21g":  _DATA_DIR / "3-21g.json",
+    "321g":   _DATA_DIR / "3-21g.json",
 }
 
 @dataclass(frozen=True)
@@ -108,7 +117,11 @@ def _build_from_bse_json(mol: Molecule, data: Dict[str, Any]) -> List[Contracted
         if not shells:
             raise ValueError(f"No electron_shells found for Z={atom.Z}.")
 
-        for shell in shells:
+        for ishell, shell in enumerate(shells):
+            ft = shell.get("function_type", "gto").lower()
+            if ft not in {"gto", "gto_spherical", "gto_cartesian"}:
+                raise ValueError(f"Unsupported function_type={ft} for Z={atom.Z}")
+            
             # angular_momentum is often a list (e.g. [0] for s, [1] for p)
             am_list = shell["angular_momentum"]
             # exponents: list of strings
@@ -120,6 +133,8 @@ def _build_from_bse_json(mol: Molecule, data: Dict[str, Any]) -> List[Contracted
 
             # Helper: add one contracted function for a given L and coeff list
             def _add_contracted(L: int, coeffs: List[float], label_extra: str = "") -> None:
+                if L != 0:
+                    return  # ignore p,d,... for now (until integrals support them)
                 if len(exps) != len(coeffs):
                     raise ValueError(
                         f"Mismatch exponents vs coefficients length (Z={atom.Z}, L={L})."
@@ -128,7 +143,9 @@ def _build_from_bse_json(mol: Molecule, data: Dict[str, Any]) -> List[Contracted
                     PrimitiveGTO(alpha=alpha, coeff=coeff, center=atom.R)
                     for alpha, coeff in zip(exps, coeffs)
                 )
-                shell_label = f"L={L}{label_extra}"
+                sym = atom.symbol if atom.symbol is not None else f"Z{atom.Z}"
+                shell_label = f"{sym}[{a_idx}] shell={ishell} L={L}{label_extra}"
+
                 basis.append(
                     ContractedGTO(
                         L=int(L),
@@ -248,6 +265,11 @@ def basis_summary(basis: List[ContractedGTO]) -> str:
             f"L={bf.L} shell={bf.shell_label} nprim={len(bf.primitives)}"
         )
     return "\n".join(lines)
+
+def assert_s_only(basis: List[ContractedGTO]) -> None:
+    bad = [i for i,bf in enumerate(basis) if bf.L != 0]
+    if bad:
+        raise ValueError(f"Non-s functions present at indices {bad}. Integrals are s-only.")
 
 #example usage:
 # mol = Molecule([...])

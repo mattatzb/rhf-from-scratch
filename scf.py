@@ -135,7 +135,7 @@ def rhf_scf(
     eps, C = diagonalize_fock(Hcore, X)
     P = build_density(C, nocc)
 
-    history = {"E_elec": [], "E_tot": [], "dP": []}
+    history = {"E_elec": [], "E_tot": [], "dP": [], "dE": []}
     converged = False
     E_elec_old = None
 
@@ -157,6 +157,10 @@ def rhf_scf(
         history["E_elec"].append(E_elec)
         history["E_tot"].append(E_tot)
         history["dP"].append(dP)
+        if E_elec_old is None:
+            history["dE"].append(None)
+        else:
+            history["dE"].append(float(E_elec - E_elec_old))
 
         if opts.verbose:
             if E_elec_old is None:
